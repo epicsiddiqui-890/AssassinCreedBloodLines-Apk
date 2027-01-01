@@ -1,9 +1,9 @@
 diff --git a/Core/ACBMod.cpp b/Core/ACBMod.cpp
 new file mode 100644
-index 0000000..49c0cfd
+index 0000000..b232e55
 --- /dev/null
 +++ b/Core/ACBMod.cpp
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,178 @@
 +// AC Bloodlines Touch - modifications on top of PPSSPP (GPL 2.0 or later).
 +#include <algorithm>
 +#include <cstring>
@@ -96,7 +96,7 @@ index 0000000..49c0cfd
 +static void InstallTextures() {
 +	const Path dir = GetSysDirectory(DIRECTORY_TEXTURES) / kDiscID;
 +	const Path pack = dir / "textures.zip";
-+	const Path marker = g_Config.internalDataDirectory / "acb_textures_v1";
++	const Path marker = g_Config.internalDataDirectory / "acb_textures_v2";
 +	if (File::Exists(marker) && File::Exists(pack))
 +		return;
 +
@@ -119,8 +119,8 @@ index 0000000..49c0cfd
 +	ApplyMenuLook();
 +	InstallTextures();
 +
-+	// The newest button is only there if our layout is. If the config is fresh, or was lost, set it up again.
-+	if (g_Config.CustomButton[10].key == 0x2000)
++	// The sword only has R if our newest layout is there. If the config is fresh, or was lost, set it up again.
++	if (g_Config.CustomButton[6].key == 0x801)
 +		return;
 +
 +	g_Config.bShowTouchControls = true;
@@ -132,9 +132,9 @@ index 0000000..49c0cfd
 +	// Bit mask into g_customKeyList, image index. All round.
 +	static const struct { uint64_t key; int image; } buttons[11] = {
 +		{0x10, 0}, {0x40, 2}, {0x80, 1}, {0x20, 3},  // D-pad
-+		{0x02, 15}, {0x04, 12}, {0x01, 14}, {0x08, 13},  // Triangle, Circle, Square, Cross
++		{0x02, 15}, {0x04, 12}, {0x801, 14}, {0x08, 13},  // Triangle, Circle, R + Square, Cross
 +		{0x808, 17},  // Run: R + Cross
-+		{0x801, 4},   // R + Square
++		{0, 4},       // Unused
 +		{0x2000, 5},  // Fast-forward
 +	};
 +	for (int i = 0; i < 11; i++) {
@@ -153,23 +153,25 @@ index 0000000..49c0cfd
 +	t.touchDpad.show = false;
 +	t.touchSelectKey.show = false;
 +	t.touchFastForwardKey.show = false;
++	// Positions as fractions of the screen.
 +	for (int i = 0; i < 4; i++)
-+		Place(t.touchCustom[i], 0.38f + 0.08f * i, 0.10f, 1.15f, true);
++		Place(t.touchCustom[i], 0.389f + 0.074f * i, 0.10f, 1.15f, true);
 +	for (int i = 0; i < 3; i++)
-+		Place(t.touchCustom[4 + i], 0.93f, 0.39f + 0.15f * i, 1.15f, true);
-+	Place(t.touchCustom[7], 0.825f, 0.84f, 1.15f, true);
-+	Place(t.touchCustom[8], 0.92f, 0.845f, 1.5f, true);
-+	Place(t.touchCustom[9], 0.93f, 0.24f, 1.15f, true);
-+	Place(t.touchCustom[10], 0.93f, 0.09f, 1.15f, true);
-+	Place(t.touchAnalogStick, 0.14f, 0.74f, 1.15f, true);
-+	Place(t.touchLKey, 0.27f, 0.12f, 1.1f, true);
++		Place(t.touchCustom[4 + i], 0.895f, 0.391f + 0.151f * i, 1.15f, true);
++	Place(t.touchCustom[7], 0.804f, 0.852f, 1.15f, true);
++	Place(t.touchCustom[8], 0.886f, 0.848f, 1.5f, true);
++	t.touchCustom[9].show = false;
++	Place(t.touchCustom[10], 0.198f, 0.248f, 1.0f, true);
++	Place(t.touchAnalogStick, 0.168f, 0.743f, 1.15f, true);
++	Place(t.touchLKey, 0.091f, 0.115f, 1.1f, true);
 +	Place(t.touchRKey, 0.79f, 0.80f, 1.2f, false);
-+	Place(t.touchStartKey, 0.05f, 0.25f, 1.0f, true);
-+	Place(t.touchPauseKey, 0.115f, 0.25f, 0.9f, true);
++	Place(t.touchStartKey, 0.085f, 0.250f, 1.0f, true);
++	Place(t.touchPauseKey, 0.145f, 0.250f, 0.9f, true);
 +
 +	// Swipe on the right half of the screen moves the right stick, which the patch turns into the camera.
 +	GestureControlConfig &g = g_Config.gestureControls[1];
 +	g.bGestureControlEnabled = true;
++	g_Config.displayLayoutLandscape.bDisplayStretch = true;  // Full screen.
 +	g.iAnalogGesture = (int)AnalogGestureStick::RIGHT;
 +	g.fAnalogGestureSensitivity = 1.0f;
 +	g.iSwipeUp = g.iSwipeDown = g.iSwipeLeft = g.iSwipeRight = 0;
@@ -1919,7 +1921,7 @@ index 55e2b70..7088d7e 100644
  	CoreTiming.h
  	CwCheat.cpp
 diff --git a/Core/Config.cpp b/Core/Config.cpp
-index 1e04d92..3d3f4cb 100644
+index 1e04d92..bb22a3b 100644
 --- a/Core/Config.cpp
 +++ b/Core/Config.cpp
 @@ -498,7 +498,7 @@ static constexpr ConfigSetting generalSettings[] = {
@@ -1931,7 +1933,15 @@ index 1e04d92..3d3f4cb 100644
  		.Label(I18NCat::SYSTEM, "UI background animation").Choices(backgroundAnimationNames),
  	ConfigSetting("TransparentBackground", SETTING(g_Config, bTransparentBackground), true, CfgFlag::DEFAULT)
  		.Label(I18NCat::SYSTEM, "Transparent UI background"),
-@@ -1628,7 +1628,7 @@ static constexpr ConfigSetting upgradeSettings[] = {
+@@ -1061,6 +1061,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
+ 	ConfigSetting("SustainedPerformanceMode", SETTING(g_Config, bSustainedPerformanceMode), false, CfgFlag::PER_GAME)
+ 		.Label(I18NCat::SYSTEM, "Sustained performance mode"),
+ 
++	ConfigSetting("ACBSuit", SETTING(g_Config, iACBSuit), 1, CfgFlag::DEFAULT),
+ 	ConfigSetting("ReplaceTextures", SETTING(g_Config, bReplaceTextures), true, CfgFlag::PER_GAME | CfgFlag::REPORT)
+ 		.Label(I18NCat::DEVELOPER, "Replace textures"),
+ 	ConfigSetting("SaveNewTextures", SETTING(g_Config, bSaveNewTextures), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+@@ -1628,7 +1629,7 @@ static constexpr ConfigSetting upgradeSettings[] = {
  };
  
  static constexpr ConfigSetting themeSettings[] = {
@@ -1940,7 +1950,7 @@ index 1e04d92..3d3f4cb 100644
  };
  
  static constexpr ConfigSetting vrSettings[] = {
-@@ -2337,6 +2337,8 @@ constexpr int UPDATE_CHECK_FREQ = 5;
+@@ -2337,6 +2338,8 @@ constexpr int UPDATE_CHECK_FREQ = 5;
  #endif
  
  void Config::CheckForUpdate() {
@@ -1949,6 +1959,18 @@ index 1e04d92..3d3f4cb 100644
  	if (!bCheckForNewVersion || !SupportsUpgradeCheck()) {
  		return;
  	}
+diff --git a/Core/Config.h b/Core/Config.h
+index 8d90ee3..35f7516 100644
+--- a/Core/Config.h
++++ b/Core/Config.h
+@@ -557,6 +557,7 @@ struct Config : public ConfigBlock {
+ 	// Control Style
+ 	int iTouchButtonStyle;
+ 	int iTouchButtonOpacity;
++	int iACBSuit;  // Altair outfit: 0 is the game's own, then the ones in the texture pack.
+ 	int iTouchButtonHideSeconds;
+ 
+ 	// Snap touch control position
 diff --git a/Core/FileSystems/ISOFileSystem.cpp b/Core/FileSystems/ISOFileSystem.cpp
 index b92a06b..103956d 100644
 --- a/Core/FileSystems/ISOFileSystem.cpp
@@ -2093,21 +2115,47 @@ index 546c1aa..4779251 100644
  		return false;
  	}
 diff --git a/GPU/Common/TextureReplacer.cpp b/GPU/Common/TextureReplacer.cpp
-index cda03da..f9865e9 100644
+index cda03da..5761868 100644
 --- a/GPU/Common/TextureReplacer.cpp
 +++ b/GPU/Common/TextureReplacer.cpp
-@@ -250,11 +250,6 @@ bool TextureReplacer::LoadIni(std::string *error, bool notify) {
+@@ -120,6 +120,9 @@ void TextureReplacer::NotifyConfigChanged() {
+ 			ERROR_LOG(Log::G3D, "ERROR: %s", error.c_str());
+ 			g_OSD.Show(OSDType::MESSAGE_ERROR, error, 5.0f);
+ 		}
++	} else if (replaceEnabled_ && suit_ != g_Config.iACBSuit) {
++		std::string error;
++		replaceEnabled_ = LoadIni(&error, false);
+ 	} else if (saveEnabled_) {
+ 		// Even if just saving is enabled, it makes sense to reload the ini to get the correct
+ 		// settings for saving. See issue #19086. This can be expensive though.
+@@ -250,9 +253,12 @@ bool TextureReplacer::LoadIni(std::string *error, bool notify) {
  		}
  	}
  
 -	auto gr = GetI18NCategory(I18NCat::GRAPHICS);
 -	if (replaceEnabled_ && notify) {
 -		g_OSD.Show(OSDType::MESSAGE_SUCCESS, gr->T("Texture replacement pack activated"), 3.0f);
--	}
--
- 	vfs_ = dir;
++	// AC Bloodlines Touch: the chosen outfit replaces Altair's robe. An empty name keeps the game's own.
++	suit_ = g_Config.iACBSuit;
++	if (gameID_ == "ULUS10455") {
++		static const char *const suits[] = { "", "tuto/ByValter/039c2937.png", "suits/white.png", "suits/black.png", "suits/crimson.png" };
++		const int suit = suit_ >= 0 && suit_ < 5 ? suit_ : 1;
++		aliases_[ReplacementCacheKey(0, 0x039c2937)] = suits[suit];
+ 	}
  
- 	// If we have stuff loaded from before, need to update the vfs pointers to avoid
+ 	vfs_ = dir;
+diff --git a/GPU/Common/TextureReplacer.h b/GPU/Common/TextureReplacer.h
+index ae00555..c6f876b 100644
+--- a/GPU/Common/TextureReplacer.h
++++ b/GPU/Common/TextureReplacer.h
+@@ -152,6 +152,7 @@ class TextureReplacer {
+ 	std::string LookupHashFile(ReplacementCacheKey key, bool *foundAlias, bool *ignored);
+ 
+ 	bool replaceEnabled_ = false;
++	int suit_ = 0;  // AC Bloodlines Touch: the outfit the pack was loaded with.
+ 	bool saveEnabled_ = false;
+ 	bool ignoreAddress_ = false;
+ 	bool reduceHash_ = false;
 diff --git a/UI/ACBHome.h b/UI/ACBHome.h
 new file mode 100644
 index 0000000..82d2f70
@@ -2344,11 +2392,237 @@ index 0000000..82d2f70
 +	int pressed_ = -1;
 +	int pointer_ = -1;
 +};
+diff --git a/UI/ACBSettings.h b/UI/ACBSettings.h
+new file mode 100644
+index 0000000..57dcccc
+--- /dev/null
++++ b/UI/ACBSettings.h
+@@ -0,0 +1,212 @@
++// AC Bloodlines Touch: the in-game settings menu, opened by the on-screen gear.
++// Part of a modified PPSSPP, GPL 2.0 or later.
++#pragma once
++
++#include <functional>
++#include <string>
++#include <vector>
++
++#include "Common/Render/ManagedTexture.h"
++#include "Common/UI/Context.h"
++#include "Common/UI/Root.h"
++#include "Common/UI/View.h"
++#include "Common/UI/ViewGroup.h"
++#include "Core/Config.h"
++#include "GPU/GPU.h"
++#include "GPU/GPUCommon.h"
++#include "UI/BaseScreens.h"
++#include "UI/GameSettingsScreen.h"
++#include "UI/TouchControlLayoutScreen.h"
++
++class ACBSettingsView : public UI::View {
++public:
++	struct Row {
++		std::string label;
++		std::function<std::string()> value;
++		std::function<void()> action;
++	};
++
++	ACBSettingsView(std::vector<Row> rows, UI::LayoutParams *params) : UI::View(params), rows_(std::move(rows)) {}
++	~ACBSettingsView() override { Release(); }
++
++	std::string DescribeText() const override { return "Settings"; }
++	void DeviceLost() override { Release(); }
++
++	bool Key(const KeyInput &key) override {
++		if (!(key.flags & KeyInputFlags::DOWN))
++			return false;
++		const int count = (int)rows_.size();
++		if (key.keyCode == NKCODE_DPAD_UP) {
++			selected_ = (selected_ + count - 1) % count;
++			return true;
++		}
++		if (key.keyCode == NKCODE_DPAD_DOWN) {
++			selected_ = (selected_ + 1) % count;
++			return true;
++		}
++		if (UI::IsAcceptKey(key)) {
++			rows_[selected_].action();
++			return true;
++		}
++		return false;
++	}
++
++	// A row acts when the finger goes down and comes up on it.
++	bool Touch(const TouchInput &input) override {
++		if (input.flags & TouchInputFlags::DOWN) {
++			const int hit = HitTest(input.x, input.y);
++			if (pointer_ == -1 && hit >= 0) {
++				pointer_ = input.id;
++				pressed_ = selected_ = hit;
++			}
++			return true;
++		}
++		if (input.id == pointer_ && (input.flags & (TouchInputFlags::UP | TouchInputFlags::CANCEL))) {
++			const bool activate = (input.flags & TouchInputFlags::UP) && HitTest(input.x, input.y) == pressed_;
++			const int row = pressed_;
++			pointer_ = -1;
++			pressed_ = -1;
++			if (activate)
++				rows_[row].action();
++		}
++		return true;
++	}
++
++	void Draw(UIContext &dc) override {
++		const Bounds &b = bounds_;
++		const float unit = b.h / 360.0f;
++		const Bounds full = b.Expand(8.0f * unit);
++		// Colors are ABGR.
++		dc.FillRect(UI::Drawable(0xFF000000), full);
++		if (!background_)
++			background_ = CreateTextureFromFile(dc.GetDrawContext(), "acb/bg_stand.jpg", ImageFileType::DETECT, true);
++		if (background_) {
++			dc.Flush();
++			dc.Begin();
++			dc.GetDrawContext()->BindTexture(0, background_);
++			dc.Draw()->DrawTexRect(full, 0.0f, 0.0f, 1.0f, 1.0f, whiteAlpha(0.45f));
++			dc.Flush();
++			dc.RebindTexture();
++			dc.Begin();
++		}
++
++		Text(dc, "SETTINGS", b.x + 44 * unit, b.y + 22 * unit, 1.1f * unit, 0xFFFFFFFF, ALIGN_LEFT | ALIGN_VCENTER);
++		for (int i = 0; i < (int)rows_.size(); i++) {
++			const Bounds row = RowBounds(i);
++			const bool active = i == selected_;
++			dc.FillRect(UI::Drawable(active ? 0xC0201490 : 0x80000000), row);
++			if (active)
++				dc.FillRect(UI::Drawable(0xFFFFFFFF), Bounds(row.x, row.y, 4 * unit, row.h));
++			const uint32_t color = active ? 0xFFFFFFFF : 0xFFC8C8C8;
++			Text(dc, rows_[i].label, row.x + 16 * unit, row.centerY(), 0.72f * unit, color, ALIGN_LEFT | ALIGN_VCENTER);
++			if (rows_[i].value)
++				Text(dc, rows_[i].value(), row.x2() - 16 * unit, row.centerY(), 0.72f * unit, color, ALIGN_RIGHT | ALIGN_VCENTER);
++		}
++		dc.SetFontScale(1.0f, 1.0f);
++	}
++
++private:
++	Bounds RowBounds(int i) const {
++		const float unit = bounds_.h / 360.0f;
++		return Bounds(bounds_.x + 44 * unit, bounds_.y + (44 + 34 * i) * unit, 340 * unit, 31 * unit);
++	}
++
++	int HitTest(float x, float y) const {
++		for (int i = 0; i < (int)rows_.size(); i++) {
++			if (RowBounds(i).Contains(x, y))
++				return i;
++		}
++		return -1;
++	}
++
++	void Text(UIContext &dc, const std::string &text, float x, float y, float scale, uint32_t color, int align) {
++		dc.SetFontScale(scale, scale);
++		dc.DrawTextShadow(dc.GetTheme().uiFont, text, x, y, color, align);
++	}
++
++	void Release() {
++		if (background_) {
++			background_->Release();
++			background_ = nullptr;
++		}
++	}
++
++	std::vector<Row> rows_;
++	Draw::Texture *background_ = nullptr;
++	int selected_ = 0;
++	int pressed_ = -1;
++	int pointer_ = -1;
++};
++
++class ACBSettingsScreen : public UIBaseDialogScreen {
++public:
++	explicit ACBSettingsScreen(const Path &gamePath) : UIBaseDialogScreen(gamePath) {}
++	const char *tag() const override { return "ACBSettings"; }
++
++protected:
++	void CreateViews() override {
++		using namespace UI;
++		std::vector<ACBSettingsView::Row> rows;
++
++		rows.push_back({ "FULL SCREEN",
++			[] { return std::string(g_Config.displayLayoutLandscape.bDisplayStretch ? "ON" : "OFF"); },
++			[] {
++				g_Config.displayLayoutLandscape.bDisplayStretch = !g_Config.displayLayoutLandscape.bDisplayStretch;
++				if (gpu)
++					gpu->NotifyDisplayResized();
++			} });
++		rows.push_back({ "ALTAIR SUIT",
++			[] {
++				static const char *const names[] = { "ORIGINAL", "NAVY", "WHITE", "BLACK", "CRIMSON" };
++				return std::string(g_Config.bReplaceTextures ? names[Suit()] : "NEEDS HD TEXTURES");
++			},
++			[] {
++				g_Config.iACBSuit = (Suit() + 1) % 5;
++				g_Config.bReplaceTextures = true;
++				Reload();
++			} });
++		rows.push_back({ "HD TEXTURES",
++			[] { return std::string(g_Config.bReplaceTextures ? "ON" : "OFF"); },
++			[] {
++				g_Config.bReplaceTextures = !g_Config.bReplaceTextures;
++				Reload();
++			} });
++		rows.push_back({ "CAMERA SPEED",
++			[] {
++				const float s = g_Config.gestureControls[1].fAnalogGestureSensitivity;
++				return std::string(s < 0.8f ? "SLOW" : (s < 1.3f ? "NORMAL" : "FAST"));
++			},
++			[] {
++				float &s = g_Config.gestureControls[1].fAnalogGestureSensitivity;
++				s = s < 0.8f ? 1.0f : (s < 1.3f ? 1.6f : 0.6f);
++			} });
++		rows.push_back({ "BUTTON OPACITY",
++			[] { return std::to_string(g_Config.iTouchButtonOpacity) + "%"; },
++			[] {
++				int &o = g_Config.iTouchButtonOpacity;
++				o = o >= 100 ? 40 : (o / 20 + 1) * 20;
++			} });
++		rows.push_back({ "EDIT BUTTON LAYOUT", nullptr,
++			[this] { screenManager()->push(new TouchControlLayoutScreen(gamePath_)); } });
++		rows.push_back({ "ADVANCED", nullptr,
++			[this] { screenManager()->push(new GameSettingsScreen(gamePath_)); } });
++		rows.push_back({ "BACK TO GAME", nullptr,
++			[this] {
++				g_Config.Save("ACBSettings");
++				TriggerFinish(DR_BACK);
++			} });
++
++		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
++		root_->Add(new ACBSettingsView(std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
++	}
++
++private:
++	static int Suit() {
++		return g_Config.iACBSuit >= 0 && g_Config.iACBSuit < 5 ? g_Config.iACBSuit : 1;
++	}
++	// The GPU picks the change up on its next frame.
++	static void Reload() {
++		if (gpu)
++			gpu->NotifyConfigChanged();
++	}
++};
 diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
-index 1f5a4a6..c3347f0 100644
+index 1f5a4a6..63a51cf 100644
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -522,15 +522,6 @@ void EmuScreen::bootComplete() {
+@@ -96,6 +96,7 @@ using namespace std::placeholders;
+ #include "UI/ControlMappingScreen.h"
+ #include "UI/DisplayLayoutScreen.h"
+ #include "UI/GameSettingsScreen.h"
++#include "UI/ACBSettings.h"
+ #include "UI/MiscViews.h"
+ #include "UI/ProfilerDraw.h"
+ #include "UI/DiscordIntegration.h"
+@@ -522,15 +523,6 @@ void EmuScreen::bootComplete() {
  	}
  #endif
  
@@ -2364,7 +2638,7 @@ index 1f5a4a6..c3347f0 100644
  	if (g_Config.bStereoRendering) {
  		auto gr = GetI18NCategory(I18NCat::GRAPHICS);
  		auto di = GetI18NCategory(I18NCat::DIALOG);
-@@ -1396,7 +1387,7 @@ void EmuScreen::CreateViews() {
+@@ -1396,7 +1388,7 @@ void EmuScreen::CreateViews() {
  
  	InitPadLayout(&touch, deviceOrientation, bounds.w, bounds.h);
  
@@ -2373,13 +2647,13 @@ index 1f5a4a6..c3347f0 100644
  	if (g_Config.bShowDeveloperMenu) {
  		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));
  		devMenuButton->OnClick.Handle(this, &EmuScreen::OnDevTools);
-@@ -1743,6 +1734,11 @@ void EmuScreen::update() {
+@@ -1743,6 +1735,11 @@ void EmuScreen::update() {
  		pauseTrigger_ = true;
  	}
  
 +	if (settingsTrigger_) {
 +		settingsTrigger_ = false;
-+		screenManager()->push(new GameSettingsScreen(gamePath_));
++		screenManager()->push(new ACBSettingsScreen(gamePath_));
 +	}
 +
  	if (pauseTrigger_) {
