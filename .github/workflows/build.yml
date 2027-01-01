@@ -1,0 +1,48 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    paths: [acb.patch, .github/workflows/build.yml]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get this repo
+        uses: actions/checkout@v4
+        with:
+          path: mod
+
+      - name: Get PPSSPP source
+        uses: actions/checkout@v4
+        with:
+          repository: hrydgard/ppsspp
+          ref: 4f87cb7ac3a5a818ffbe026c3a9509a02e77e9bc
+          path: ppsspp
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Apply AC Bloodlines changes
+        working-directory: ppsspp
+        run: git apply --whitespace=nowarn ../mod/acb.patch
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        working-directory: ppsspp
+        run: ./gradlew assembleNormalOptimized --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir out
+          find ppsspp/android -name '*.apk' -exec cp {} out/ \;
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AC-Bloodlines-Touch-APK
+          path: out/*.apk
+          if-no-files-found: error
