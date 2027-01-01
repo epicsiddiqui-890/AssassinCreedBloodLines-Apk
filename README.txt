@@ -11,7 +11,7 @@ Chahiye: free GitHub account, ye 2 files (acb.patch, build.yml), aur game ki ORI
    Build mein kuch der lagti hai. Green tick ka intezar karein.
 5. Us run ko kholein > neeche "Artifacts" > AC-Bloodlines-Touch-APK download karein.
 6. Zip kholein, APK install karein (Android "unknown apps" ki ijazat maangega).
-7. App kholein > "Game ki ISO chunein" > apni ISO. Agli baar game seedha khulega.
+7. App kholein > "SELECT GAME ISO" > apni ISO. Agli baar menu mein "START GAME" dabayein.
 
 Dhyan rakhein:
 - ISO original honi chahiye. Jis ISO mein purani edited files daali thin, us par naya HUD nahi lagega.
