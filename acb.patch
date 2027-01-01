@@ -1,9 +1,9 @@
 diff --git a/Core/ACBMod.cpp b/Core/ACBMod.cpp
 new file mode 100644
-index 0000000..0c520ab
+index 0000000..0cd0b27
 --- /dev/null
 +++ b/Core/ACBMod.cpp
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,148 @@
 +// AC Bloodlines Touch - modifications on top of PPSSPP (GPL 2.0 or later).
 +#include <algorithm>
 +#include <cstring>
@@ -95,8 +95,8 @@ index 0000000..0c520ab
 +void ApplyFirstRunDefaults() {
 +	ApplyMenuLook();
 +
-+	const Path marker = g_Config.internalDataDirectory / "acb_defaults_v1";
-+	if (File::Exists(marker))
++	// The run button is only there if our layout is. If the config is fresh, or was lost, set it up again.
++	if (g_Config.CustomButton[8].key == 0x808)
 +		return;
 +
 +	g_Config.bShowTouchControls = true;
@@ -147,13 +147,14 @@ index 0000000..0c520ab
 +	g.iSwipeUp = g.iSwipeDown = g.iSwipeLeft = g.iSwipeRight = 0;
 +	g.iDoubleTapGesture = 0;
 +
-+	File::WriteStringToFile(true, "1", marker);
++	// Write it out now: PPSSPP reads the file again at times, which would bring its own defaults back.
++	g_Config.Save("ACBDefaults");
 +}
 +
 +}  // namespace ACB
 diff --git a/Core/ACBMod.h b/Core/ACBMod.h
 new file mode 100644
-index 0000000..0115f88
+index 0000000..e99ab13
 --- /dev/null
 +++ b/Core/ACBMod.h
 @@ -0,0 +1,24 @@
@@ -177,7 +178,7 @@ index 0000000..0115f88
 +// Overlays the modded bytes on a read of [readStart, readStart + readSize), offsets inside interface.res.
 +void OverlayInterface(uint8_t *out, int64_t readStart, int64_t readSize);
 +
-+// First start only: touch layout, custom buttons and swipe camera.
++// Touch layout, custom buttons and swipe camera. Does nothing if the config already has them.
 +void ApplyFirstRunDefaults();
 +
 +}  // namespace ACB
@@ -1890,9 +1891,27 @@ index 55e2b70..7088d7e 100644
  	CoreTiming.h
  	CwCheat.cpp
 diff --git a/Core/Config.cpp b/Core/Config.cpp
-index 1e04d92..820dae5 100644
+index 1e04d92..3d3f4cb 100644
 --- a/Core/Config.cpp
 +++ b/Core/Config.cpp
+@@ -498,7 +498,7 @@ static constexpr ConfigSetting generalSettings[] = {
+ 	ConfigSetting("ScreenRotation", SETTING(g_Config, iScreenRotation), ROTATION_AUTO, CfgFlag::DEFAULT),
+ #endif
+ 
+-	ConfigSetting("BackgroundAnimation", SETTING(g_Config, iBackgroundAnimation), (int)BackgroundAnimation::WAVE, CfgFlag::DEFAULT)
++	ConfigSetting("BackgroundAnimation", SETTING(g_Config, iBackgroundAnimation), (int)BackgroundAnimation::OFF, CfgFlag::DEFAULT)
+ 		.Label(I18NCat::SYSTEM, "UI background animation").Choices(backgroundAnimationNames),
+ 	ConfigSetting("TransparentBackground", SETTING(g_Config, bTransparentBackground), true, CfgFlag::DEFAULT)
+ 		.Label(I18NCat::SYSTEM, "Transparent UI background"),
+@@ -1628,7 +1628,7 @@ static constexpr ConfigSetting upgradeSettings[] = {
+ };
+ 
+ static constexpr ConfigSetting themeSettings[] = {
+-	ConfigSetting("ThemeName", SETTING(g_Config, sThemeName), "Default", CfgFlag::DEFAULT),
++	ConfigSetting("ThemeName", SETTING(g_Config, sThemeName), "Bloodlines", CfgFlag::DEFAULT),
+ };
+ 
+ static constexpr ConfigSetting vrSettings[] = {
 @@ -2337,6 +2337,8 @@ constexpr int UPDATE_CHECK_FREQ = 5;
  #endif
  
@@ -2031,6 +2050,20 @@ index e9b8bae..3723c76 100644
  	std::string GetPBPGameID(FileLoader *loader) const;
  	std::string GetISOGameID(FileLoader *loader) const;
  	std::shared_ptr<http::Request> curDownload_;
+diff --git a/Core/Util/PSARUnpack.cpp b/Core/Util/PSARUnpack.cpp
+index 546c1aa..4779251 100644
+--- a/Core/Util/PSARUnpack.cpp
++++ b/Core/Util/PSARUnpack.cpp
+@@ -1833,6 +1833,9 @@ bool InstallFirmware(const Path &updater, const Path &nandRoot, const PSARUnpack
+ static const char *AUTO_INSTALL_OSD_ID = "firmware_install";
+ 
+ bool AutoInstallFirmwareFromDisc() {
++	// AC Bloodlines Touch: the game runs without it, and this disc's updater only ends in an error message.
++	return false;
++
+ 	if (!g_Config.bAutoUpgradeFirmware || !MountedDiscHasUpdater()) {
+ 		return false;
+ 	}
 diff --git a/UI/ACBHome.h b/UI/ACBHome.h
 new file mode 100644
 index 0000000..e45d73c
@@ -2273,6 +2306,26 @@ index 0000000..e45d73c
 +	int wallpaper_ = 0;
 +	int pointer_ = -1;
 +};
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index 1f5a4a6..e4ee7b1 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -522,15 +522,6 @@ void EmuScreen::bootComplete() {
+ 	}
+ #endif
+ 
+-	if (Core_GetPowerSaving()) {
+-		auto sy = GetI18NCategory(I18NCat::SYSTEM);
+-#ifdef __ANDROID__
+-		g_OSD.Show(OSDType::MESSAGE_WARNING, sy->T("WARNING: Android battery save mode is on"), 2.0f, "core_powerSaving");
+-#else
+-		g_OSD.Show(OSDType::MESSAGE_WARNING, sy->T("WARNING: Battery save mode is on"), 2.0f, "core_powerSaving");
+-#endif
+-	}
+-
+ 	if (g_Config.bStereoRendering) {
+ 		auto gr = GetI18NCategory(I18NCat::GRAPHICS);
+ 		auto di = GetI18NCategory(I18NCat::DIALOG);
 diff --git a/UI/MainScreen.cpp b/UI/MainScreen.cpp
 index 7ed0c2c..d09784a 100644
 --- a/UI/MainScreen.cpp
@@ -2410,7 +2463,7 @@ index a113570..ee8e0b5 100644
  	GameBrowser *CreateBrowserTab(const Path &path, std::string_view title, std::string_view howToTitle, std::string_view howToUri, BrowseFlags browseFlags, int *viewMode, float *scrollPos, I18NCat titleCat = I18NCat::MAINMENU);
  	void CreateMainButtons(UI::LinearLayout *parent, bool vertical);
 diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
-index ffdc378..80f7142 100644
+index ffdc378..b430fcf 100644
 --- a/UI/NativeApp.cpp
 +++ b/UI/NativeApp.cpp
 @@ -107,6 +107,7 @@
@@ -2421,7 +2474,16 @@ index ffdc378..80f7142 100644
  #include "Core/ConfigValues.h"
  #include "Core/Core.h"
  #include "Core/Debugger/Breakpoints.h"
-@@ -740,7 +741,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -556,6 +557,8 @@ void ReloadConfigInPlace() {
+ 	g_Config.iGPUBackend = gpuBackend;
+ 	g_Config.memStickDirectory = memStickDirectory;
+ 	g_Config.nandRootDirectory = nandRootDirectory;
++	// The file just read may not have our controls (or may not exist yet).
++	ACB::ApplyFirstRunDefaults();
+ }
+ 
+ static void CheckFailedGPUBackends() {
+@@ -740,7 +743,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  	// is no longer the plain root of external storage, but it's an app specific directory
  	// on external storage (g_extFilesDir).
  	if (System_GetPropertyBool(SYSPROP_ANDROID_SCOPED_STORAGE)) {
@@ -2431,7 +2493,7 @@ index ffdc378..80f7142 100644
  		g_Config.defaultCurrentDirectory.clear();
  	} else {
  		g_Config.memStickDirectory = Path(external_dir);
-@@ -770,7 +772,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -770,7 +774,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  	}
  
  	// Attempt to create directories after reading the path.
@@ -2440,7 +2502,7 @@ index ffdc378..80f7142 100644
  		CreateSysDirectories();
  	}
  #elif PPSSPP_PLATFORM(UWP) && !defined(__LIBRETRO__)
-@@ -841,6 +843,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -841,6 +845,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  	// Note that if we don't have storage permission here, loading the config will
  	// fail and it will be set to the default. Later, we load again when we get permission.
  	g_Config.Load(cmdLineOptions.configFilename.c_str(), cmdLineOptions.controlsConfigFilename.c_str());
@@ -2449,6 +2511,79 @@ index ffdc378..80f7142 100644
  	System_Notify(SystemNotification::CONFIG_LOADED);
  
  	// Apply parsed command line options to config.
+@@ -852,6 +858,9 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ 		skipLogo = true;
+ 	}
+ 
++	// AC Bloodlines Touch: no PPSSPP splash screen.
++	skipLogo = true;
++
+ 	boot_filename.clear();
+ 	// No XMB to boot (like from an Android XMB shortcut before installing a firmware), so show where to get one.
+ 	bool noVSHToBoot = false;
+@@ -1708,14 +1717,6 @@ bool HandleGlobalMessage(UIMessage message, const std::string &value) {
+ 		return true;
+ 	}
+ 	else if (message == UIMessage::POWER_SAVING) {
+-		if (value != "false") {
+-			auto sy = GetI18NCategory(I18NCat::SYSTEM);
+-#if PPSSPP_PLATFORM(ANDROID)
+-			g_OSD.Show(OSDType::MESSAGE_WARNING, sy->T("WARNING: Android battery save mode is on"), 2.0f, "core_powerSaving");
+-#else
+-			g_OSD.Show(OSDType::MESSAGE_WARNING, sy->T("WARNING: Battery save mode is on"), 2.0f, "core_powerSaving");
+-#endif
+-		}
+ 		Core_SetPowerSaving(value != "false");
+ 		return true;
+ 	}
+diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
+index 8b9cc7f..2df9225 100644
+--- a/UI/PauseScreen.cpp
++++ b/UI/PauseScreen.cpp
+@@ -792,6 +792,8 @@ void GamePauseScreen::CreateViews() {
+ 		Choice *createGameConfig = mainGroup->Add(new Choice(pa->T("Create Game Config"), ImageID("I_GEAR_STAR")));
+ 		createGameConfig->OnClick.Handle(this, &GamePauseScreen::OnCreateConfig);
+ 		createGameConfig->SetEnabled(!bootPending_);
++		// AC Bloodlines Touch: one game, so one set of settings.
++		createGameConfig->SetVisibility(V_GONE);
+ 	}
+ 
+ 	if (g_Config.bAchievementsEnable && Achievements::HasAchievementsOrLeaderboards()) {
+@@ -920,7 +922,7 @@ void GamePauseScreen::ShowContextMenu(UI::View *menuButton, bool portrait) {
+ void GamePauseScreen::AddExtraOptions(UI::ViewGroup *parent) {
+ 	using namespace UI;
+ 	// Add some other options that are removed from the main screen in portrait mode.
+-	if (Reporting::IsSupported() && g_paramSFO.GetValueString("DISC_ID").size()) {
++	if (false && Reporting::IsSupported() && g_paramSFO.GetValueString("DISC_ID").size()) {
+ 		auto rp = GetI18NCategory(I18NCat::REPORTING);
+ 		parent->Add(new Choice(rp->T("ReportButton", "Report Feedback")))->OnClick.Handle(this, &GamePauseScreen::OnReportFeedback);
+ 	}
+@@ -1074,6 +1076,12 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+ 	}
+ }
+ 
++void GamePauseScreen::DrawBackground(UIContext &dc) {
++	UIBaseDialogScreen::DrawBackground(dc);
++	dc.FillRect(UI::Drawable(0xD0000000), dc.GetBounds());
++	dc.Flush();
++}
++
+ void GamePauseScreen::OnReportFeedback(UI::EventParams &e) {
+ 	screenManager()->push(new ReportScreen(gamePath_));
+ }
+diff --git a/UI/PauseScreen.h b/UI/PauseScreen.h
+index e4e61d0..f995adf 100644
+--- a/UI/PauseScreen.h
++++ b/UI/PauseScreen.h
+@@ -36,6 +36,8 @@ class GamePauseScreen : public UIBaseDialogScreen, protected ControlListener {
+ 	~GamePauseScreen();
+ 
+ 	void dialogFinished(const Screen *dialog, DialogResult dr) override;
++	// AC Bloodlines Touch: darken the game so the menu can be read.
++	void DrawBackground(UIContext &dc) override;
+ 	void sendMessage(UIMessage message, const char *value) override;
+ 
+ 	const char *tag() const override { return "GamePause"; }
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
 index ae1a498..c871d37 100644
 --- a/android/build.gradle.kts
