@@ -2,7 +2,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    paths: [acb.patch, .github/workflows/build.yml]
+    paths: [acb.patch, 'textures-part*.zip', .github/workflows/build.yml]
 
 jobs:
   apk:
@@ -25,6 +25,14 @@ jobs:
       - name: Apply AC Bloodlines changes
         working-directory: ppsspp
         run: git apply --whitespace=nowarn ../mod/acb.patch
+
+      - name: Add HD textures
+        run: |
+          mkdir pack
+          for f in mod/textures-part*.zip; do unzip -o -q "$f" -d pack; done
+          test -f pack/textures.ini
+          mkdir -p ppsspp/assets/acb
+          (cd pack && zip -q -r -0 ../ppsspp/assets/acb/textures.zip .)
 
       - uses: actions/setup-java@v4
         with:
