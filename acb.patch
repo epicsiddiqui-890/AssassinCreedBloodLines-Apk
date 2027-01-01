@@ -2066,15 +2066,16 @@ index 546c1aa..4779251 100644
  	}
 diff --git a/UI/ACBHome.h b/UI/ACBHome.h
 new file mode 100644
-index 0000000..e45d73c
+index 0000000..82d2f70
 --- /dev/null
 +++ b/UI/ACBHome.h
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,230 @@
 +// AC Bloodlines Touch: main menu in the style of a native PC port ("recomp") launcher.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
 +
 +#include <algorithm>
++#include <cmath>
 +#include <functional>
 +#include <map>
 +#include <string>
@@ -2086,28 +2087,23 @@ index 0000000..e45d73c
 +#include "Common/Render/ManagedTexture.h"
 +#include "Common/Render/Text/Font.h"
 +#include "Common/StringUtils.h"
++#include "Common/TimeUtil.h"
 +#include "Common/UI/Context.h"
 +#include "Common/UI/View.h"
 +#include "Core/Config.h"
 +
-+enum class ACBAction { NONE, START, PICK_ISO, CONTROLS, SETTINGS, EXIT };
++enum class ACBAction { NONE, START, PICK_ISO, CONTROLS, EXIT };
 +
 +class ACBHomeView : public UI::View {
 +public:
 +	ACBHomeView(bool hasGame, std::function<void(ACBAction)> onAction, UI::LayoutParams *params)
 +		: UI::View(params), onAction_(std::move(onAction)) {
-+		std::string text;
-+		if (File::ReadTextFileToString(WallpaperFile(), &text)) {
-+			wallpaper_ = std::clamp(atoi(text.c_str()), 0, WALLPAPERS - 1);
-+		}
 +		if (hasGame) {
 +			items_.push_back({ "START GAME", ACBAction::START });
 +		} else {
 +			items_.push_back({ "SELECT GAME ISO", ACBAction::PICK_ISO });
 +		}
 +		items_.push_back({ "CONTROLS", ACBAction::CONTROLS });
-+		items_.push_back({ "SETTINGS", ACBAction::SETTINGS });
-+		items_.push_back({ "WALLPAPER", ACBAction::NONE });
 +		if (hasGame) {
 +			items_.push_back({ "CHANGE ISO", ACBAction::PICK_ISO });
 +		}
@@ -2180,7 +2176,14 @@ index 0000000..e45d73c
 +		dc.FillRect(UI::Drawable(0xFF000000), full);
 +		static const char *const backgrounds[WALLPAPERS] = {
 +			"acb/bg_crouch.jpg", "acb/bg_stand.jpg", "acb/bg_poster.jpg", "acb/bg_red.jpg", "acb/bg_blue.jpg", "acb/bg_white.jpg" };
-+		DrawCover(dc, backgrounds[wallpaper_], full);
++		// The next picture fades in over the last second and a half of each.
++		const double when = time_now_d() / SECONDS_PER_PICTURE;
++		const int current = (int)std::fmod(when, (double)WALLPAPERS);
++		const float left = (float)((1.0 - (when - std::floor(when))) * SECONDS_PER_PICTURE);
++		DrawCover(dc, backgrounds[current], full, 1.0f);
++		if (left < 1.5f) {
++			DrawCover(dc, backgrounds[(current + 1) % WALLPAPERS], full, 1.0f - left / 1.5f);
++		}
 +
 +		DrawImage(dc, "acb/logo.png", Bounds(b.x + 44 * unit, b.y + 22 * unit, 220 * unit, 81 * unit), 1.0f);
 +
@@ -2196,21 +2199,17 @@ index 0000000..e45d73c
 +				active ? 0xFFFFFFFF : 0xFFC8C8C8, ALIGN_LEFT | ALIGN_VCENTER);
 +		}
 +
-+		Text(dc, "AC Bloodlines Touch  -  fan-made, built on PPSSPP (GPL 2.0+)", b.x2() - 14 * unit, b.y2() - 10 * unit, 0.45f * unit, 0xA0FFFFFF, ALIGN_BOTTOMRIGHT);
 +		dc.SetFontScale(1.0f, 1.0f);
 +	}
 +
 +private:
 +	static constexpr int WALLPAPERS = 6;
++	static constexpr double SECONDS_PER_PICTURE = 8.0;
 +
 +	struct Item {
 +		const char *label;
 +		ACBAction action;
 +	};
-+
-+	static Path WallpaperFile() {
-+		return g_Config.internalDataDirectory / "acb_wall.txt";
-+	}
 +
 +	Bounds RowBounds(int i) const {
 +		const float unit = bounds_.h / 360.0f;
@@ -2228,11 +2227,7 @@ index 0000000..e45d73c
 +
 +	void Activate() {
 +		const ACBAction action = items_[selected_].action;
-+		if (action == ACBAction::NONE) {
-+			// Wallpaper: go on to the next one and remember it.
-+			wallpaper_ = (wallpaper_ + 1) % WALLPAPERS;
-+			File::WriteStringToFile(true, std::to_string(wallpaper_), WallpaperFile());
-+		} else {
++		if (action != ACBAction::NONE) {
 +			onAction_(action);
 +		}
 +	}
@@ -2273,7 +2268,7 @@ index 0000000..e45d73c
 +	}
 +
 +	// Fills the area, cropping what doesn't fit. The wallpapers are 16:9 with the art on the right.
-+	void DrawCover(UIContext &dc, const char *name, const Bounds &to) {
++	void DrawCover(UIContext &dc, const char *name, const Bounds &to, float alpha) {
 +		Draw::Texture *texture = Texture(dc, name);
 +		if (!texture) {
 +			return;
@@ -2290,7 +2285,7 @@ index 0000000..e45d73c
 +			u1 = (1.0f - screen / image) * 0.8f;
 +			u2 = u1 + screen / image;
 +		}
-+		DrawQuad(dc, texture, to, u1, v1, u2, v2, 1.0f);
++		DrawQuad(dc, texture, to, u1, v1, u2, v2, alpha);
 +	}
 +
 +	void Text(UIContext &dc, const std::string &text, float x, float y, float scale, uint32_t color, int align) {
@@ -2303,7 +2298,6 @@ index 0000000..e45d73c
 +	std::map<std::string, Draw::Texture *> textures_;
 +	int selected_ = 0;
 +	int pressed_ = -1;
-+	int wallpaper_ = 0;
 +	int pointer_ = -1;
 +};
 diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
@@ -2327,7 +2321,7 @@ index 1f5a4a6..e4ee7b1 100644
  		auto gr = GetI18NCategory(I18NCat::GRAPHICS);
  		auto di = GetI18NCategory(I18NCat::DIALOG);
 diff --git a/UI/MainScreen.cpp b/UI/MainScreen.cpp
-index 7ed0c2c..d09784a 100644
+index 7ed0c2c..0aa39af 100644
 --- a/UI/MainScreen.cpp
 +++ b/UI/MainScreen.cpp
 @@ -54,6 +54,8 @@
@@ -2339,7 +2333,7 @@ index 7ed0c2c..d09784a 100644
  #include "Core/Loaders.h"
  #include "Common/Data/Text/I18n.h"
  #include "Core/Util/DarwinFileSystemServices.h" // For the browser
-@@ -465,7 +467,73 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
+@@ -465,7 +467,67 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
  	}
  }
  
@@ -2391,12 +2385,6 @@ index 7ed0c2c..d09784a 100644
 +	case ACBAction::CONTROLS:
 +		screenManager()->push(new TouchControlLayoutScreen(Path()));
 +		break;
-+	case ACBAction::SETTINGS:
-+	{
-+		UI::EventParams e{};
-+		OnGameSettings(e);
-+		break;
-+	}
 +	case ACBAction::EXIT:
 +		g_Config.Save("ACBExit");
 +		System_ExitApp();
@@ -2413,7 +2401,7 @@ index 7ed0c2c..d09784a 100644
  	// Information in the top left.
  	// Back button to the bottom left.
  	// Scrolling action menu to the right.
-@@ -687,6 +755,9 @@ void MainScreen::CreateViews() {
+@@ -687,6 +749,9 @@ void MainScreen::CreateViews() {
  }
  
  bool MainScreen::key(const KeyInput &key) {
@@ -2423,7 +2411,7 @@ index 7ed0c2c..d09784a 100644
  	if (key.flags & KeyInputFlags::DOWN) {
  		if (key.keyCode == NKCODE_F && (key.flags & KEY_MOD_SHORTCUT) && System_GetPropertyBool(SYSPROP_HAS_TEXT_INPUT_DIALOG)) {
  			auto se = GetI18NCategory(I18NCat::SEARCH);
-@@ -764,6 +835,9 @@ void MainScreen::update() {
+@@ -764,6 +829,9 @@ void MainScreen::update() {
  	UIScreen::update();
  	UpdateUIState(UISTATE_MENU);
  
@@ -2463,18 +2451,19 @@ index a113570..ee8e0b5 100644
  	GameBrowser *CreateBrowserTab(const Path &path, std::string_view title, std::string_view howToTitle, std::string_view howToUri, BrowseFlags browseFlags, int *viewMode, float *scrollPos, I18NCat titleCat = I18NCat::MAINMENU);
  	void CreateMainButtons(UI::LinearLayout *parent, bool vertical);
 diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
-index ffdc378..b430fcf 100644
+index ffdc378..8005669 100644
 --- a/UI/NativeApp.cpp
 +++ b/UI/NativeApp.cpp
-@@ -107,6 +107,7 @@
+@@ -107,6 +107,8 @@
  #include "Core/CmdLine.h"
  #include "Core/ControlMapper.h"
  #include "Core/Config.h"
 +#include "Core/ACBMod.h"
++#include "Common/File/AndroidStorage.h"
  #include "Core/ConfigValues.h"
  #include "Core/Core.h"
  #include "Core/Debugger/Breakpoints.h"
-@@ -556,6 +557,8 @@ void ReloadConfigInPlace() {
+@@ -556,6 +558,8 @@ void ReloadConfigInPlace() {
  	g_Config.iGPUBackend = gpuBackend;
  	g_Config.memStickDirectory = memStickDirectory;
  	g_Config.nandRootDirectory = nandRootDirectory;
@@ -2483,17 +2472,22 @@ index ffdc378..b430fcf 100644
  }
  
  static void CheckFailedGPUBackends() {
-@@ -740,7 +743,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -739,11 +743,12 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ 	// In Android 12 with scoped storage, due to the above, the external directory
  	// is no longer the plain root of external storage, but it's an app specific directory
  	// on external storage (g_extFilesDir).
++	// AC Bloodlines Touch: saves and settings go in the app's own folder, which needs no permission.
++	// (external_dir is the root of the phone's storage, where Android doesn't let us write.)
++	g_Config.memStickDirectory = Path(g_extFilesDir.empty() ? user_data_path : g_extFilesDir);
  	if (System_GetPropertyBool(SYSPROP_ANDROID_SCOPED_STORAGE)) {
 -		// There's no sensible default directory. Let the user browse for files.
-+		// Single-game app: keep saves and settings in the app's own folder, so no setup screen is needed.
-+		g_Config.memStickDirectory = Path(external_dir);
  		g_Config.defaultCurrentDirectory.clear();
  	} else {
- 		g_Config.memStickDirectory = Path(external_dir);
-@@ -770,7 +774,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+-		g_Config.memStickDirectory = Path(external_dir);
+ 		g_Config.defaultCurrentDirectory = Path(external_dir);
+ 	}
+ 
+@@ -770,7 +775,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  	}
  
  	// Attempt to create directories after reading the path.
@@ -2502,7 +2496,7 @@ index ffdc378..b430fcf 100644
  		CreateSysDirectories();
  	}
  #elif PPSSPP_PLATFORM(UWP) && !defined(__LIBRETRO__)
-@@ -841,6 +845,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -841,6 +846,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  	// Note that if we don't have storage permission here, loading the config will
  	// fail and it will be set to the default. Later, we load again when we get permission.
  	g_Config.Load(cmdLineOptions.configFilename.c_str(), cmdLineOptions.controlsConfigFilename.c_str());
@@ -2511,7 +2505,7 @@ index ffdc378..b430fcf 100644
  	System_Notify(SystemNotification::CONFIG_LOADED);
  
  	// Apply parsed command line options to config.
-@@ -852,6 +858,9 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+@@ -852,6 +859,9 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
  		skipLogo = true;
  	}
  
@@ -2521,7 +2515,7 @@ index ffdc378..b430fcf 100644
  	boot_filename.clear();
  	// No XMB to boot (like from an Android XMB shortcut before installing a firmware), so show where to get one.
  	bool noVSHToBoot = false;
-@@ -1708,14 +1717,6 @@ bool HandleGlobalMessage(UIMessage message, const std::string &value) {
+@@ -1708,14 +1718,6 @@ bool HandleGlobalMessage(UIMessage message, const std::string &value) {
  		return true;
  	}
  	else if (message == UIMessage::POWER_SAVING) {
@@ -2537,19 +2531,59 @@ index ffdc378..b430fcf 100644
  		return true;
  	}
 diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
-index 8b9cc7f..2df9225 100644
+index 8b9cc7f..67ed7ea 100644
 --- a/UI/PauseScreen.cpp
 +++ b/UI/PauseScreen.cpp
-@@ -792,6 +792,8 @@ void GamePauseScreen::CreateViews() {
- 		Choice *createGameConfig = mainGroup->Add(new Choice(pa->T("Create Game Config"), ImageID("I_GEAR_STAR")));
- 		createGameConfig->OnClick.Handle(this, &GamePauseScreen::OnCreateConfig);
- 		createGameConfig->SetEnabled(!bootPending_);
-+		// AC Bloodlines Touch: one game, so one set of settings.
-+		createGameConfig->SetVisibility(V_GONE);
+@@ -779,39 +779,12 @@ void GamePauseScreen::CreateViews() {
  	}
  
+ 	ChoiceGroup *mainGroup = rightColumnItems->Add(new ChoiceGroup());
+-	if (g_paramSFO.IsValid() && g_Config.HasGameConfig(g_paramSFO.GetDiscID())) {
+-		mainGroup->Add(new Choice(pa->T("Game Settings"), ImageID("I_GEAR")))->OnClick.Handle(this, &GamePauseScreen::OnGameSettings);
+-		auto pa = GetI18NCategory(I18NCat::PAUSE);
+-		if (g_Config.HasGameConfig(g_paramSFO.GetValueString("DISC_ID"))) {
+-			Choice *delGameConfig = mainGroup->Add(new Choice(pa->T("Delete Game Config"), ImageID("I_TRASHCAN")));
+-			delGameConfig->OnClick.Handle(this, &GamePauseScreen::OnDeleteConfig);
+-			delGameConfig->SetEnabled(!bootPending_);
+-		}
+-	} else if (PSP_CoreParameter().fileType != IdentifiedFileType::PPSSPP_GE_DUMP) {
+-		mainGroup->Add(new Choice(pa->T("Settings"), ImageID("I_GEAR")))->OnClick.Handle(this, &GamePauseScreen::OnGameSettings);
+-		Choice *createGameConfig = mainGroup->Add(new Choice(pa->T("Create Game Config"), ImageID("I_GEAR_STAR")));
+-		createGameConfig->OnClick.Handle(this, &GamePauseScreen::OnCreateConfig);
+-		createGameConfig->SetEnabled(!bootPending_);
+-	}
+-
  	if (g_Config.bAchievementsEnable && Achievements::HasAchievementsOrLeaderboards()) {
-@@ -920,7 +922,7 @@ void GamePauseScreen::ShowContextMenu(UI::View *menuButton, bool portrait) {
+ 		mainGroup->Add(new Choice(ac->T("Achievements"), ImageID("I_ACHIEVEMENT")))->OnClick.Add([this](UI::EventParams &e) {
+ 			screenManager()->push(new RetroAchievementsListScreen(gamePath_));
+ 		});
+ 	}
+ 
+-	mainGroup->Add(new Choice(gr->T("Display layout & effects"), ImageID("I_DISPLAY")))->OnClick.Add([this](UI::EventParams &) -> void {
+-		screenManager()->push(new DisplayLayoutScreen(gamePath_));
+-	});
+-	// The same condition as for the VR settings tab.
+-	if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_VR) {
+-		auto ms = GetI18NCategory(I18NCat::MAINSETTINGS);
+-		mainGroup->Add(new Choice(ms->T("VR"), ImageID("I_VR")))->OnClick.Add([this](UI::EventParams &) {
+-			GameSettingsScreen *settings = new GameSettingsScreen(gamePath_);
+-			settings->OpenVRSettings();
+-			screenManager()->push(settings);
+-		});
+-	}
+ 	if (g_Config.bShowTouchControls) {
+ 		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+ 			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
+@@ -884,6 +857,8 @@ void GamePauseScreen::CreateViews() {
+ 		}
+ 
+ 		middleColumn->SetRoundCorners();
++		// AC Bloodlines Touch: PPSSPP's extra buttons (info, rotation, more) are not offered.
++		middleColumn->SetVisibility(V_GONE);
+ 	} else {
+ 		playButton_ = nullptr;
+ 	}
+@@ -920,7 +895,7 @@ void GamePauseScreen::ShowContextMenu(UI::View *menuButton, bool portrait) {
  void GamePauseScreen::AddExtraOptions(UI::ViewGroup *parent) {
  	using namespace UI;
  	// Add some other options that are removed from the main screen in portrait mode.
@@ -2558,7 +2592,7 @@ index 8b9cc7f..2df9225 100644
  		auto rp = GetI18NCategory(I18NCat::REPORTING);
  		parent->Add(new Choice(rp->T("ReportButton", "Report Feedback")))->OnClick.Handle(this, &GamePauseScreen::OnReportFeedback);
  	}
-@@ -1074,6 +1076,12 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+@@ -1074,6 +1049,12 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
  	}
  }
  
