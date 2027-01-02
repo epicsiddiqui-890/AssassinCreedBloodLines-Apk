@@ -1,6 +1,6 @@
 diff --git a/Core/ACBMod.cpp b/Core/ACBMod.cpp
 new file mode 100644
-index 0000000..b232e55
+index 0000000..42c0279
 --- /dev/null
 +++ b/Core/ACBMod.cpp
 @@ -0,0 +1,178 @@
@@ -96,7 +96,7 @@ index 0000000..b232e55
 +static void InstallTextures() {
 +	const Path dir = GetSysDirectory(DIRECTORY_TEXTURES) / kDiscID;
 +	const Path pack = dir / "textures.zip";
-+	const Path marker = g_Config.internalDataDirectory / "acb_textures_v2";
++	const Path marker = g_Config.internalDataDirectory / "acb_textures_v3";
 +	if (File::Exists(marker) && File::Exists(pack))
 +		return;
 +
@@ -1906,6 +1906,38 @@ index 0000000..f8451d8
 + {253664u,2u,28294u,0x41d912ffu,0x6f3bacbau},
 +};
 +static const uint32_t kInterfaceSize = 474904u;
+diff --git a/Core/ACBSuits.h b/Core/ACBSuits.h
+new file mode 100644
+index 0000000..1c2ca6c
+--- /dev/null
++++ b/Core/ACBSuits.h
+@@ -0,0 +1,26 @@
++// AC Bloodlines Touch: the outfits in the texture pack. Part of a modified PPSSPP, GPL 2.0 or later.
++#pragma once
++
++namespace ACB {
++
++struct Suit { const char *name; const char *file; };
++
++// An empty file name keeps the game's own texture.
++static const Suit kSuits[] = {
++	{ "ORIGINAL", "" },
++	{ "NAVY", "tuto/ByValter/039c2937.png" },
++	{ "WHITE", "suits/white.png" },
++	{ "BLACK", "suits/black.png" },
++	{ "CRIMSON", "suits/crimson.png" },
++	{ "MASYAF CLASSIC", "suits/masyaf.png" },
++	{ "EZIO BROTHERHOOD", "suits/ezio.png" },
++	{ "ALEXIOS", "suits/alexios.png" },
++	{ "BAYEK", "suits/bayek.png" },
++	{ "BASIM MIRAGE", "suits/mirage.png" },
++	{ "BASIM VALHALLA", "suits/valhalla.png" },
++	{ "MODERN", "suits/modern.png" },
++};
++
++static const int kSuitCount = (int)(sizeof(kSuits) / sizeof(kSuits[0]));
++
++}  // namespace ACB
 diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
 index 55e2b70..7088d7e 100644
 --- a/Core/CMakeLists.txt
@@ -2115,10 +2147,18 @@ index 546c1aa..4779251 100644
  		return false;
  	}
 diff --git a/GPU/Common/TextureReplacer.cpp b/GPU/Common/TextureReplacer.cpp
-index cda03da..5761868 100644
+index cda03da..17e9191 100644
 --- a/GPU/Common/TextureReplacer.cpp
 +++ b/GPU/Common/TextureReplacer.cpp
-@@ -120,6 +120,9 @@ void TextureReplacer::NotifyConfigChanged() {
+@@ -39,6 +39,7 @@
+ #include "Common/System/OSD.h"
+ #include "Common/Thread/ThreadManager.h"
+ #include "Common/TimeUtil.h"
++#include "Core/ACBSuits.h"
+ #include "Core/Config.h"
+ #include "Core/System.h"
+ #include "Core/ELF/ParamSFO.h"
+@@ -120,6 +121,9 @@ void TextureReplacer::NotifyConfigChanged() {
  			ERROR_LOG(Log::G3D, "ERROR: %s", error.c_str());
  			g_OSD.Show(OSDType::MESSAGE_ERROR, error, 5.0f);
  		}
@@ -2128,7 +2168,7 @@ index cda03da..5761868 100644
  	} else if (saveEnabled_) {
  		// Even if just saving is enabled, it makes sense to reload the ini to get the correct
  		// settings for saving. See issue #19086. This can be expensive though.
-@@ -250,9 +253,12 @@ bool TextureReplacer::LoadIni(std::string *error, bool notify) {
+@@ -250,9 +254,11 @@ bool TextureReplacer::LoadIni(std::string *error, bool notify) {
  		}
  	}
  
@@ -2138,9 +2178,8 @@ index cda03da..5761868 100644
 +	// AC Bloodlines Touch: the chosen outfit replaces Altair's robe. An empty name keeps the game's own.
 +	suit_ = g_Config.iACBSuit;
 +	if (gameID_ == "ULUS10455") {
-+		static const char *const suits[] = { "", "tuto/ByValter/039c2937.png", "suits/white.png", "suits/black.png", "suits/crimson.png" };
-+		const int suit = suit_ >= 0 && suit_ < 5 ? suit_ : 1;
-+		aliases_[ReplacementCacheKey(0, 0x039c2937)] = suits[suit];
++		const int suit = suit_ >= 0 && suit_ < ACB::kSuitCount ? suit_ : 1;
++		aliases_[ReplacementCacheKey(0, 0x039c2937)] = ACB::kSuits[suit].file;
  	}
  
  	vfs_ = dir;
@@ -2394,10 +2433,10 @@ index 0000000..82d2f70
 +};
 diff --git a/UI/ACBSettings.h b/UI/ACBSettings.h
 new file mode 100644
-index 0000000..57dcccc
+index 0000000..9a7103a
 --- /dev/null
 +++ b/UI/ACBSettings.h
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,241 @@
 +// AC Bloodlines Touch: the in-game settings menu, opened by the on-screen gear.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
@@ -2411,6 +2450,7 @@ index 0000000..57dcccc
 +#include "Common/UI/Root.h"
 +#include "Common/UI/View.h"
 +#include "Common/UI/ViewGroup.h"
++#include "Core/ACBSuits.h"
 +#include "Core/Config.h"
 +#include "GPU/GPU.h"
 +#include "GPU/GPUCommon.h"
@@ -2426,7 +2466,7 @@ index 0000000..57dcccc
 +		std::function<void()> action;
 +	};
 +
-+	ACBSettingsView(std::vector<Row> rows, UI::LayoutParams *params) : UI::View(params), rows_(std::move(rows)) {}
++	ACBSettingsView(const char *title, std::vector<Row> rows, UI::LayoutParams *params) : UI::View(params), title_(title), rows_(std::move(rows)) {}
 +	~ACBSettingsView() override { Release(); }
 +
 +	std::string DescribeText() const override { return "Settings"; }
@@ -2490,7 +2530,7 @@ index 0000000..57dcccc
 +			dc.Begin();
 +		}
 +
-+		Text(dc, "SETTINGS", b.x + 44 * unit, b.y + 22 * unit, 1.1f * unit, 0xFFFFFFFF, ALIGN_LEFT | ALIGN_VCENTER);
++		Text(dc, title_, b.x + 44 * unit, b.y + 22 * unit, 1.1f * unit, 0xFFFFFFFF, ALIGN_LEFT | ALIGN_VCENTER);
 +		for (int i = 0; i < (int)rows_.size(); i++) {
 +			const Bounds row = RowBounds(i);
 +			const bool active = i == selected_;
@@ -2508,7 +2548,10 @@ index 0000000..57dcccc
 +private:
 +	Bounds RowBounds(int i) const {
 +		const float unit = bounds_.h / 360.0f;
-+		return Bounds(bounds_.x + 44 * unit, bounds_.y + (44 + 34 * i) * unit, 340 * unit, 31 * unit);
++		// Long lists go in two columns.
++		const int perColumn = rows_.size() > 8 ? ((int)rows_.size() + 1) / 2 : 8;
++		const float width = rows_.size() > 8 ? 270.0f : 340.0f;
++		return Bounds(bounds_.x + (44 + (width + 10) * (i / perColumn)) * unit, bounds_.y + (44 + 34 * (i % perColumn)) * unit, width * unit, 31 * unit);
 +	}
 +
 +	int HitTest(float x, float y) const {
@@ -2531,11 +2574,46 @@ index 0000000..57dcccc
 +		}
 +	}
 +
++	std::string title_;
 +	std::vector<Row> rows_;
 +	Draw::Texture *background_ = nullptr;
 +	int selected_ = 0;
 +	int pressed_ = -1;
 +	int pointer_ = -1;
++};
++
++// The list of outfits. Tapping one puts it on.
++class ACBSuitScreen : public UIBaseDialogScreen {
++public:
++	explicit ACBSuitScreen(const Path &gamePath) : UIBaseDialogScreen(gamePath) {}
++	const char *tag() const override { return "ACBSuits"; }
++
++	static int Current() {
++		if (!g_Config.bReplaceTextures)
++			return 0;
++		return g_Config.iACBSuit >= 0 && g_Config.iACBSuit < ACB::kSuitCount ? g_Config.iACBSuit : 1;
++	}
++
++protected:
++	void CreateViews() override {
++		using namespace UI;
++		std::vector<ACBSettingsView::Row> rows;
++		for (int i = 0; i < ACB::kSuitCount; i++) {
++			rows.push_back({ ACB::kSuits[i].name,
++				[i] { return std::string(Current() == i ? "ON" : ""); },
++				[i] {
++					g_Config.iACBSuit = i;
++					// The other suits come from the texture pack, so it has to be on.
++					if (i != 0)
++						g_Config.bReplaceTextures = true;
++					if (gpu)
++						gpu->NotifyConfigChanged();
++				} });
++		}
++		rows.push_back({ "BACK", nullptr, [this] { TriggerFinish(DR_BACK); } });
++		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
++		root_->Add(new ACBSettingsView("ALTAIR SUITS", std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
++	}
 +};
 +
 +class ACBSettingsScreen : public UIBaseDialogScreen {
@@ -2556,15 +2634,8 @@ index 0000000..57dcccc
 +					gpu->NotifyDisplayResized();
 +			} });
 +		rows.push_back({ "ALTAIR SUIT",
-+			[] {
-+				static const char *const names[] = { "ORIGINAL", "NAVY", "WHITE", "BLACK", "CRIMSON" };
-+				return std::string(g_Config.bReplaceTextures ? names[Suit()] : "NEEDS HD TEXTURES");
-+			},
-+			[] {
-+				g_Config.iACBSuit = (Suit() + 1) % 5;
-+				g_Config.bReplaceTextures = true;
-+				Reload();
-+			} });
++			[] { return std::string(ACB::kSuits[ACBSuitScreen::Current()].name); },
++			[this] { screenManager()->push(new ACBSuitScreen(gamePath_)); } });
 +		rows.push_back({ "HD TEXTURES",
 +			[] { return std::string(g_Config.bReplaceTextures ? "ON" : "OFF"); },
 +			[] {
@@ -2597,13 +2668,10 @@ index 0000000..57dcccc
 +			} });
 +
 +		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-+		root_->Add(new ACBSettingsView(std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
++		root_->Add(new ACBSettingsView("SETTINGS", std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
 +	}
 +
 +private:
-+	static int Suit() {
-+		return g_Config.iACBSuit >= 0 && g_Config.iACBSuit < 5 ? g_Config.iACBSuit : 1;
-+	}
 +	// The GPU picks the change up on its next frame.
 +	static void Reload() {
 +		if (gpu)
