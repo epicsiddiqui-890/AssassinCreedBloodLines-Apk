@@ -2135,14 +2135,14 @@ index 0000000..8dcc887
 +}  // namespace ACB
 diff --git a/Core/ACBVersion.h b/Core/ACBVersion.h
 new file mode 100644
-index 0000000..a153687
+index 0000000..e9c852d
 --- /dev/null
 +++ b/Core/ACBVersion.h
 @@ -0,0 +1,4 @@
 +// AC Bloodlines Touch version. Raise it with every release; the build reads it from here.
 +#pragma once
 +
-+#define ACB_VERSION "2.2"
++#define ACB_VERSION "2.3"
 diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
 index 55e2b70..7088d7e 100644
 --- a/Core/CMakeLists.txt
@@ -2669,10 +2669,10 @@ index 0000000..891624d
 +};
 diff --git a/UI/ACBSettings.h b/UI/ACBSettings.h
 new file mode 100644
-index 0000000..fdcc349
+index 0000000..fa48bed
 --- /dev/null
 +++ b/UI/ACBSettings.h
-@@ -0,0 +1,576 @@
+@@ -0,0 +1,584 @@
 +// AC Bloodlines Touch: the in-game settings menu, opened by the on-screen gear.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
@@ -2696,6 +2696,8 @@ index 0000000..fdcc349
 +#include "UI/BaseScreens.h"
 +#include "UI/GameSettingsScreen.h"
 +#include "UI/TouchControlLayoutScreen.h"
++
++void SaveFrameDump();  // UI/DevScreens.cpp
 +
 +class ACBSettingsView : public UI::View {
 +public:
@@ -3214,6 +3216,12 @@ index 0000000..fdcc349
 +			} });
 +		rows.push_back({ "EDIT BUTTON LAYOUT", nullptr,
 +			[this] { screenManager()->push(new TouchControlLayoutScreen(gamePath_)); } });
++		// Records the next frame of the game, then offers to save or share the file.
++		rows.push_back({ "SAVE MAP FILE", nullptr,
++			[this] {
++				SaveFrameDump();
++				TriggerFinish(DR_BACK);
++			} });
 +		rows.push_back({ "ADVANCED", nullptr,
 +			[this] { screenManager()->push(new GameSettingsScreen(gamePath_)); } });
 +		rows.push_back({ "BACK TO GAME", nullptr,
