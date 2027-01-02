@@ -1953,6 +1953,109 @@ index 0000000..f8451d8
 + {253664u,2u,28294u,0x41d912ffu,0x6f3bacbau},
 +};
 +static const uint32_t kInterfaceSize = 474904u;
+diff --git a/Core/ACBState.h b/Core/ACBState.h
+new file mode 100644
+index 0000000..a1fe680
+--- /dev/null
++++ b/Core/ACBState.h
+@@ -0,0 +1,97 @@
++// AC Bloodlines Touch: what is happening in the game, read from its memory.
++// Part of a modified PPSSPP, GPL 2.0 or later.
++#pragma once
++
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++
++#include "Common/TimeUtil.h"
++#include "Core/Config.h"
++#include "Core/ELF/ParamSFO.h"
++#include "Core/MemMap.h"
++#include "Core/System.h"
++
++// The addresses are those of the US disc (ULUS10455), as published in the CWCheat database.
++class ACBState {
++public:
++	// False when the game can't be read. Every button is shown then.
++	bool known = false;
++	bool combat = false;
++	// -1 until knives have been seen, so that a wrong address never hides them.
++	int knives = -1;
++
++	void Update() {
++		const double now = time_now_d();
++		if (now - checked_ < 0.1)
++			return;
++		checked_ = now;
++		known = false;
++		if (!g_Config.bACBSmart || !PSP_IsInited() || g_paramSFO.GetDiscID() != "ULUS10455")
++			return;
++
++		float health = 0.0f;
++		if (!Health(0x08AA9C04, 0x244, &health) || health <= 0.0f) {
++			Forget();
++			return;
++		}
++		known = true;
++		if (health_ > 0.0f && health < health_ - 0.01f)
++			Fight();
++		health_ = health;
++
++		// The enemy being fought. Only a change counts, as the game keeps the last one.
++		float enemy = 0.0f;
++		const uint32_t target = Memory::IsValid4AlignedAddress(0x08AA9D14) ? Memory::ReadUnchecked_U32(0x08AA9D14) : 0;
++		if (Health(0x08AA9D14, 0x160, &enemy) && enemy > 0.0f) {
++			if (target != target_ || enemy < enemy_ - 0.01f)
++				Fight();
++			enemy_ = enemy;
++		} else {
++			enemy_ = 0.0f;
++		}
++		target_ = target;
++
++		const int count = Memory::IsValidAddress(0x09AD8561) ? *Memory::GetPointerUnchecked(0x09AD8561) : 0;
++		if (count > 0 && count <= 30)
++			knives = count;
++		else if (count == 0 && knives >= 0)
++			knives = 0;
++		else
++			knives = -1;
++
++		combat = now < fightUntil_;
++	}
++
++	// The player attacked, or is being attacked: show the combat buttons for a while.
++	void Fight() {
++		fightUntil_ = time_now_d() + 8.0;
++		combat = true;
++	}
++
++private:
++	static bool Health(uint32_t pointer, uint32_t offset, float *value) {
++		if (!Memory::IsValid4AlignedAddress(pointer))
++			return false;
++		const uint32_t object = Memory::ReadUnchecked_U32(pointer);
++		if (object < 0x08800000 || !Memory::IsValid4AlignedAddress(object + offset))
++			return false;
++		const uint32_t bits = Memory::ReadUnchecked_U32(object + offset);
++		std::memcpy(value, &bits, sizeof(bits));
++		return std::isfinite(*value) && *value >= 0.0f && *value < 100000.0f;
++	}
++
++	void Forget() {
++		combat = false;
++		knives = -1;
++		health_ = enemy_ = 0.0f;
++		target_ = 0;
++		fightUntil_ = 0.0;
++	}
++
++	double checked_ = 0.0;
++	double fightUntil_ = 0.0;
++	float health_ = 0.0f;
++	float enemy_ = 0.0f;
++	uint32_t target_ = 0;
++};
 diff --git a/Core/ACBSuits.h b/Core/ACBSuits.h
 new file mode 100644
 index 0000000..183ae5e
@@ -2015,14 +2118,14 @@ index 0000000..183ae5e
 +}  // namespace ACB
 diff --git a/Core/ACBVersion.h b/Core/ACBVersion.h
 new file mode 100644
-index 0000000..8fea8b7
+index 0000000..7acb64c
 --- /dev/null
 +++ b/Core/ACBVersion.h
 @@ -0,0 +1,4 @@
 +// AC Bloodlines Touch version. Raise it with every release; the build reads it from here.
 +#pragma once
 +
-+#define ACB_VERSION "2.0"
++#define ACB_VERSION "2.1"
 diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
 index 55e2b70..7088d7e 100644
 --- a/Core/CMakeLists.txt
@@ -2038,7 +2141,7 @@ index 55e2b70..7088d7e 100644
  	CoreTiming.h
  	CwCheat.cpp
 diff --git a/Core/Config.cpp b/Core/Config.cpp
-index 1e04d92..38c9978 100644
+index 1e04d92..1b399c3 100644
 --- a/Core/Config.cpp
 +++ b/Core/Config.cpp
 @@ -498,7 +498,7 @@ static constexpr ConfigSetting generalSettings[] = {
@@ -2050,18 +2153,19 @@ index 1e04d92..38c9978 100644
  		.Label(I18NCat::SYSTEM, "UI background animation").Choices(backgroundAnimationNames),
  	ConfigSetting("TransparentBackground", SETTING(g_Config, bTransparentBackground), true, CfgFlag::DEFAULT)
  		.Label(I18NCat::SYSTEM, "Transparent UI background"),
-@@ -1061,6 +1061,10 @@ static constexpr ConfigSetting graphicsSettings[] = {
+@@ -1061,6 +1061,11 @@ static constexpr ConfigSetting graphicsSettings[] = {
  	ConfigSetting("SustainedPerformanceMode", SETTING(g_Config, bSustainedPerformanceMode), false, CfgFlag::PER_GAME)
  		.Label(I18NCat::SYSTEM, "Sustained performance mode"),
  
 +	ConfigSetting("ACBOutfit", SETTING(g_Config, iACBSuit), 1, CfgFlag::DEFAULT),
++	ConfigSetting("ACBSmart", SETTING(g_Config, bACBSmart), true, CfgFlag::DEFAULT),
 +	ConfigSetting("ACBCinematic", SETTING(g_Config, bACBCinematic), false, CfgFlag::DEFAULT),
 +	ConfigSetting("ACBTouch", SETTING(g_Config, bACBTouch), false, CfgFlag::DEFAULT),
 +	ConfigSetting("ACBFace", SETTING(g_Config, iACBFace), 0, CfgFlag::DEFAULT),
  	ConfigSetting("ReplaceTextures", SETTING(g_Config, bReplaceTextures), true, CfgFlag::PER_GAME | CfgFlag::REPORT)
  		.Label(I18NCat::DEVELOPER, "Replace textures"),
  	ConfigSetting("SaveNewTextures", SETTING(g_Config, bSaveNewTextures), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
-@@ -1628,7 +1632,7 @@ static constexpr ConfigSetting upgradeSettings[] = {
+@@ -1628,7 +1633,7 @@ static constexpr ConfigSetting upgradeSettings[] = {
  };
  
  static constexpr ConfigSetting themeSettings[] = {
@@ -2070,7 +2174,7 @@ index 1e04d92..38c9978 100644
  };
  
  static constexpr ConfigSetting vrSettings[] = {
-@@ -2337,6 +2341,8 @@ constexpr int UPDATE_CHECK_FREQ = 5;
+@@ -2337,6 +2342,8 @@ constexpr int UPDATE_CHECK_FREQ = 5;
  #endif
  
  void Config::CheckForUpdate() {
@@ -2080,13 +2184,14 @@ index 1e04d92..38c9978 100644
  		return;
  	}
 diff --git a/Core/Config.h b/Core/Config.h
-index 8d90ee3..1a9c3b2 100644
+index 8d90ee3..bbe236b 100644
 --- a/Core/Config.h
 +++ b/Core/Config.h
-@@ -557,6 +557,10 @@ struct Config : public ConfigBlock {
+@@ -557,6 +557,11 @@ struct Config : public ConfigBlock {
  	// Control Style
  	int iTouchButtonStyle;
  	int iTouchButtonOpacity;
++	bool bACBSmart;  // Shows buttons according to what is happening in the game.
 +	bool bACBCinematic;  // Shows the R + Square button, used in some scenes.
 +	bool bACBTouch;  // Tap and hold on the right half of the screen act in the game.
 +	int iACBFace;
@@ -2541,10 +2646,10 @@ index 0000000..891624d
 +};
 diff --git a/UI/ACBSettings.h b/UI/ACBSettings.h
 new file mode 100644
-index 0000000..153dbd9
+index 0000000..1eb61ba
 --- /dev/null
 +++ b/UI/ACBSettings.h
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,423 @@
 +// AC Bloodlines Touch: the in-game settings menu, opened by the on-screen gear.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
@@ -2903,6 +3008,12 @@ index 0000000..153dbd9
 +				g_Config.bReplaceTextures = !g_Config.bReplaceTextures;
 +				Reload();
 +			} });
++		rows.push_back({ "SMART BUTTONS",
++			[] { return std::string(g_Config.bACBSmart ? "ON" : "OFF"); },
++			[] {
++				g_Config.bACBSmart = !g_Config.bACBSmart;
++				g_Config.Save("ACBSettings");
++			} });
 +		rows.push_back({ "SCENE BUTTON",
 +			[] { return std::string(g_Config.bACBCinematic ? "SHOWN" : "HIDDEN"); },
 +			[] {
@@ -3025,18 +3136,19 @@ index 127e2c9..d6f859c 100644
  	// The last read chat message count, and how many new ones there are.
  	int chatMessages_ = 0;
 diff --git a/UI/GamepadEmu.cpp b/UI/GamepadEmu.cpp
-index 7ebba37..b260915 100644
+index 7ebba37..7664143 100644
 --- a/UI/GamepadEmu.cpp
 +++ b/UI/GamepadEmu.cpp
-@@ -27,6 +27,7 @@
+@@ -27,6 +27,8 @@
  
  #include "Common/Log.h"
  #include "Common/TimeUtil.h"
 +#include "Core/ACBMacro.h"
++#include "Core/ACBState.h"
  #include "Core/Config.h"
  #include "Core/Core.h"
  #include "Core/System.h"
-@@ -243,6 +244,87 @@ bool PSPButton::Touch(const TouchInput &input) {
+@@ -243,6 +245,115 @@ bool PSPButton::Touch(const TouchInput &input) {
  	return retval;
  }
  
@@ -3054,6 +3166,23 @@ index 7ebba37..b260915 100644
 +uint32_t acbWeapon = CTRL_RIGHT;
 +uint32_t acbMelee = CTRL_RIGHT;
 +CustomButton *acbBlend = nullptr;  // The low profile button, which locks.
++
++ACBState acbState;
++
++// Whether a button has a use right now.
++bool AcbWanted(uint64_t key) {
++	if (!acbState.known)
++		return true;
++	switch (key) {
++	case 0x10: return !acbState.combat || acbWeapon == CTRL_UP;  // Hidden blade.
++	case 0x20: return acbState.combat || acbWeapon == CTRL_DOWN;  // Fists.
++	case 0x40: return acbState.knives != 0;  // Throwing knives.
++	case 0x80: return acbState.combat || acbWeapon == CTRL_RIGHT;  // Sword.
++	case kACBDodge: return acbState.combat;
++	case kACBMap: return acbState.knives != 0;
++	default: return true;
++	}
++}
 +
 +void AcbHold(uint32_t weapon) {
 +	acbWeapon = weapon;
@@ -3100,8 +3229,19 @@ index 7ebba37..b260915 100644
 +
 +void CustomButton::Draw(UIContext &dc) {
 +	// The map area is only for touching.
-+	if (pspButtonBit_ != kACBMap)
-+		MultiTouchButton::Draw(dc);
++	if (pspButtonBit_ == kACBMap || (!AcbWanted(pspButtonBit_) && pointerDownMask_ == 0))
++		return;
++	MultiTouchButton::Draw(dc);
++	// How many knives are left, on the knives and on the throw button.
++	const bool throwing = pspButtonBit_ == kACBKnife && acbWeapon == CTRL_LEFT;
++	if (acbState.known && acbState.knives > 0 && (pspButtonBit_ == 0x40 || throwing)) {
++		char text[8];
++		snprintf(text, sizeof(text), "%d", acbState.knives);
++		const float scale = bounds_.h / 90.0f;
++		dc.SetFontScale(scale, scale);
++		dc.DrawTextShadow(dc.GetTheme().uiFont, text, bounds_.x2() - bounds_.w * 0.22f, bounds_.y2() - bounds_.h * 0.22f, 0xFFFFFFFF, ALIGN_CENTER);
++		dc.SetFontScale(1.0f, 1.0f);
++	}
 +}
 +
 +void CustomButton::ACBStop() {
@@ -3124,11 +3264,17 @@ index 7ebba37..b260915 100644
  bool CustomButton::IsDownVisually() const {
  	return (toggle_ && on_) || (!toggle_ && pointerDownMask_ != 0);
  }
-@@ -272,6 +354,40 @@ void CustomButton::GetContentDimensions(const UIContext &dc, float &w, float &h)
+@@ -272,6 +383,48 @@ void CustomButton::GetContentDimensions(const UIContext &dc, float &w, float &h)
  }
  
  bool CustomButton::Touch(const TouchInput &input) {
 +	const bool pressing = (input.flags & TouchInputFlags::DOWN) && bounds_.Contains(input.x, input.y);
++	// A button that isn't shown can't be pressed; the camera gets the touch.
++	if ((input.flags & TouchInputFlags::DOWN) && pointerDownMask_ == 0 && !AcbWanted(pspButtonBit_))
++		return false;
++	// An attack starts a fight.
++	if (pressing && pspButtonBit_ == 0x01)
++		acbState.Fight();
 +	// Remember the weapon picked at the top.
 +	if (pressing) {
 +		switch (pspButtonBit_) {
@@ -3151,7 +3297,9 @@ index 7ebba37..b260915 100644
 +		} else if (!wasDown && pointerDownMask_ != 0 && acbStep_ < 0) {
 +			if (g_Config.bHapticFeedback)
 +				System_Vibrate(HAPTIC_VIRTUAL_KEY);
-+			acbThrow_ = acbWeapon == CTRL_LEFT;
++			acbThrow_ = acbWeapon == CTRL_LEFT && !(acbState.known && acbState.knives == 0);
++			if (pspButtonBit_ == kACBKnife)
++				acbState.Fight();
 +			// The map takes the knives out or puts them away; a throw puts them away too.
 +			if (pspButtonBit_ == kACBMap)
 +				acbTarget_ = acbThrow_ ? acbMelee : CTRL_LEFT;
@@ -3165,14 +3313,15 @@ index 7ebba37..b260915 100644
  	using namespace CustomKeyData;
  	bool lastDown = pointerDownMask_ != 0;
  	bool retval = MultiTouchButton::Touch(input);
-@@ -303,6 +419,14 @@ bool CustomButton::Touch(const TouchInput &input) {
+@@ -303,6 +456,15 @@ bool CustomButton::Touch(const TouchInput &input) {
  }
  
  void CustomButton::Update() {
++	acbState.Update();
 +	if (pspButtonBit_ == kACBDodge || pspButtonBit_ == kACBKnife || pspButtonBit_ == kACBMap) {
 +		// A knife while they are out, otherwise the urgent attack.
 +		if (pspButtonBit_ == kACBKnife)
-+			img_ = CustomKeyData::customKeyImages[acbWeapon == CTRL_LEFT ? 6 : 8].i;
++			img_ = CustomKeyData::customKeyImages[acbWeapon == CTRL_LEFT && !(acbState.known && acbState.knives == 0) ? 6 : 8].i;
 +		MultiTouchButton::Update();
 +		ACBStep();
 +		return;
@@ -3180,7 +3329,7 @@ index 7ebba37..b260915 100644
  	MultiTouchButton::Update();
  	using namespace CustomKeyData;
  
-@@ -1174,6 +1298,7 @@ const GestureControlConfig &GestureGamepad::GetZone() {
+@@ -1174,6 +1336,7 @@ const GestureControlConfig &GestureGamepad::GetZone() {
  }
  
  GestureGamepad::~GestureGamepad() {
@@ -3188,7 +3337,7 @@ index 7ebba37..b260915 100644
  	if (dragPointerId_ != -1) {
  		g_activeGesturePointers.erase(dragPointerId_);
  	}
-@@ -1199,6 +1324,15 @@ static int AnalogGestureStickIndex(const GestureControlConfig &zone) {
+@@ -1199,6 +1362,15 @@ static int AnalogGestureStickIndex(const GestureControlConfig &zone) {
  	}
  }
  
@@ -3204,7 +3353,7 @@ index 7ebba37..b260915 100644
  bool GestureGamepad::Touch(const TouchInput &input) {
  	// See the comment in MultiTouchButton::Touch().
  	if (input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {
-@@ -1214,6 +1348,7 @@ bool GestureGamepad::Touch(const TouchInput &input) {
+@@ -1214,6 +1386,7 @@ bool GestureGamepad::Touch(const TouchInput &input) {
  	}
  
  	if (input.flags & TouchInputFlags::RELEASE_ALL) {
@@ -3212,7 +3361,7 @@ index 7ebba37..b260915 100644
  		dragPointerId_ = -1;
  		if (analogStick_ != -1) {
  			__CtrlSetAnalogXY(analogStick_, 0, 0);
-@@ -1235,6 +1370,8 @@ bool GestureGamepad::Touch(const TouchInput &input) {
+@@ -1235,6 +1408,8 @@ bool GestureGamepad::Touch(const TouchInput &input) {
  			downX_ = input.x;
  			downY_ = input.y;
  			analogStick_ = AnalogGestureStickIndex(zone);
@@ -3221,7 +3370,7 @@ index 7ebba37..b260915 100644
  
  			const float now = time_now_d();
  			if (now - lastTapRelease_ < 0.3f && !haveDoubleTapped_) {
-@@ -1262,6 +1399,9 @@ bool GestureGamepad::Touch(const TouchInput &input) {
+@@ -1262,6 +1437,9 @@ bool GestureGamepad::Touch(const TouchInput &input) {
  				g_activeGesturePointers.erase(input.id);
  			}
  
@@ -3231,7 +3380,7 @@ index 7ebba37..b260915 100644
  			if (analogStick_ != -1) {
  				const float k = zone.fAnalogGestureSensitivity * 0.02;
  				float dx = (input.x - downX_) * g_display.dpi_scale_x * k;
-@@ -1276,6 +1416,16 @@ bool GestureGamepad::Touch(const TouchInput &input) {
+@@ -1276,6 +1454,17 @@ bool GestureGamepad::Touch(const TouchInput &input) {
  		g_activeGesturePointers.erase(input.id);
  		if (input.id == dragPointerId_) {
  			dragPointerId_ = -1;
@@ -3241,6 +3390,7 @@ index 7ebba37..b260915 100644
 +				// A short tap attacks, like the sword button. Quick taps make a combo.
 +				if (tap && !(input.flags & TouchInputFlags::CANCEL)) {
 +					acbHeld_ = CTRL_SQUARE;
++					acbState.Fight();
 +					controlMapper_->PSPKey(DEVICE_ID_TOUCH, CTRL_SQUARE, KeyInputFlags::DOWN);
 +					acbReleaseAt_ = time_now_d() + 0.1;
 +				}
@@ -3248,7 +3398,7 @@ index 7ebba37..b260915 100644
  			if (time_now_d() - lastTouchDown_ < 0.3f)
  				lastTapRelease_ = time_now_d();
  
-@@ -1307,6 +1457,19 @@ void GestureGamepad::Draw(UIContext &dc) {
+@@ -1307,6 +1496,19 @@ void GestureGamepad::Draw(UIContext &dc) {
  }
  
  void GestureGamepad::Update() {
