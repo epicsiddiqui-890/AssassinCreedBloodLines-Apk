@@ -1938,6 +1938,16 @@ index 0000000..1c2ca6c
 +static const int kSuitCount = (int)(sizeof(kSuits) / sizeof(kSuits[0]));
 +
 +}  // namespace ACB
+diff --git a/Core/ACBVersion.h b/Core/ACBVersion.h
+new file mode 100644
+index 0000000..ef8a6d5
+--- /dev/null
++++ b/Core/ACBVersion.h
+@@ -0,0 +1,4 @@
++// AC Bloodlines Touch version. Raise it with every release; the build reads it from here.
++#pragma once
++
++#define ACB_VERSION "1.4"
 diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
 index 55e2b70..7088d7e 100644
 --- a/Core/CMakeLists.txt
@@ -2197,10 +2207,10 @@ index ae00555..c6f876b 100644
  	bool reduceHash_ = false;
 diff --git a/UI/ACBHome.h b/UI/ACBHome.h
 new file mode 100644
-index 0000000..82d2f70
+index 0000000..891624d
 --- /dev/null
 +++ b/UI/ACBHome.h
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,233 @@
 +// AC Bloodlines Touch: main menu in the style of a native PC port ("recomp") launcher.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
@@ -2221,6 +2231,7 @@ index 0000000..82d2f70
 +#include "Common/TimeUtil.h"
 +#include "Common/UI/Context.h"
 +#include "Common/UI/View.h"
++#include "Core/ACBVersion.h"
 +#include "Core/Config.h"
 +
 +enum class ACBAction { NONE, START, PICK_ISO, CONTROLS, EXIT };
@@ -2330,6 +2341,8 @@ index 0000000..82d2f70
 +				active ? 0xFFFFFFFF : 0xFFC8C8C8, ALIGN_LEFT | ALIGN_VCENTER);
 +		}
 +
++		Text(dc, "v" ACB_VERSION, b.x2() - 16 * unit, b.y2() - 16 * unit, 0.6f * unit, 0xFFFFFFFF, ALIGN_RIGHT | ALIGN_VCENTER);
++
 +		dc.SetFontScale(1.0f, 1.0f);
 +	}
 +
@@ -2433,10 +2446,10 @@ index 0000000..82d2f70
 +};
 diff --git a/UI/ACBSettings.h b/UI/ACBSettings.h
 new file mode 100644
-index 0000000..9a7103a
+index 0000000..ed44ce6
 --- /dev/null
 +++ b/UI/ACBSettings.h
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,242 @@
 +// AC Bloodlines Touch: the in-game settings menu, opened by the on-screen gear.
 +// Part of a modified PPSSPP, GPL 2.0 or later.
 +#pragma once
@@ -2451,6 +2464,7 @@ index 0000000..9a7103a
 +#include "Common/UI/View.h"
 +#include "Common/UI/ViewGroup.h"
 +#include "Core/ACBSuits.h"
++#include "Core/ACBVersion.h"
 +#include "Core/Config.h"
 +#include "GPU/GPU.h"
 +#include "GPU/GPUCommon.h"
@@ -2668,7 +2682,7 @@ index 0000000..9a7103a
 +			} });
 +
 +		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-+		root_->Add(new ACBSettingsView("SETTINGS", std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
++		root_->Add(new ACBSettingsView("SETTINGS  v" ACB_VERSION, std::move(rows), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT)));
 +	}
 +
 +private:
@@ -3039,10 +3053,19 @@ index e4e61d0..f995adf 100644
  
  	const char *tag() const override { return "GamePause"; }
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index ae1a498..c871d37 100644
+index ae1a498..4f5cd72 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -193,7 +193,7 @@ android {
+@@ -136,6 +136,8 @@ android {
+ 			versionCode = (project.property("ANDROID_VERSION_CODE") as String).toInt()
+ 			versionName = project.property("ANDROID_VERSION_NAME") as String
+ 		}
++		// AC Bloodlines Touch: our own version number, from the one place it is written.
++		versionName = Regex("ACB_VERSION \"([^\"]+)\"").find(file("../Core/ACBVersion.h").readText())!!.groupValues[1]
+ 	}
+ 	buildTypes {
+ 		getByName("debug") {
+@@ -193,7 +195,7 @@ android {
  	productFlavors {
  		create("normal") {
  			isDefault = true
@@ -3051,7 +3074,7 @@ index ae1a498..c871d37 100644
  			dimension = "variant"
  			externalNativeBuild {
  				cmake {
-@@ -207,7 +207,7 @@ android {
+@@ -207,7 +209,7 @@ android {
  				}
  			}
  			ndk {

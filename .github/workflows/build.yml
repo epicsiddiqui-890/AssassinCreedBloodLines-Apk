@@ -46,11 +46,13 @@ jobs:
       - name: Collect APK
         run: |
           mkdir out
-          find ppsspp/android -name '*.apk' -exec cp {} out/ \;
+          V=$(grep -oP 'ACB_VERSION "\K[^"]+' ppsspp/Core/ACBVersion.h)
+          echo "ACB_VERSION=$V" >> "$GITHUB_ENV"
+          cp "$(find ppsspp/android -name '*.apk' | head -1)" "out/AC-Bloodlines-v$V.apk"
           ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AC-Bloodlines-Touch-APK
+          name: AC-Bloodlines-Touch-APK-v${{ env.ACB_VERSION }}
           path: out/*.apk
           if-no-files-found: error
