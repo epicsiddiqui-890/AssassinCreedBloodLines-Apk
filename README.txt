@@ -19,3 +19,9 @@ Dhyan rakhein:
 - Build lal (fail) ho to us step ka error screenshot bhej dein.
 - ISO ya game ki files GitHub par upload na karein.
 - App PPSSPP (GPL 2.0+) par bani hai. Kisi ko APK dein to source (ye patch) bhi dena hoga. Game saath na dein.
+
+Credits
+Suit "Ezio Cape" is painted from "Assassin's Creed Ezio Auditore" by modelerkanata
+(https://sketchfab.com/3d-models/assassins-creed-ezio-auditore-68b70210a0b14b7c8ad05080681dca7e),
+CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Changes: parts of its texture
+were repainted onto the Altair robe.
